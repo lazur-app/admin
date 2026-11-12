@@ -10,6 +10,7 @@ import { SEGMENT_GROUPS, SEGMENTS } from "@/lib/segments";
 import type { AppVersions, UserFilter, UserRow } from "@/lib/types";
 import { Card, ErrorBox, Loading, PageTitle, Pill, planLabel, planTone } from "@/components/ui";
 import { EmailComposer, type Audience } from "@/components/EmailComposer";
+import { NotificationComposer } from "@/components/NotificationComposer";
 
 type UsersResponse = { total: number; items: UserRow[]; segment: string | null; segment_label: string | null; from: string | null; to: string | null };
 
@@ -28,6 +29,7 @@ function Users() {
   const onboarding = params.get("onboarding") ?? "";
   const version = params.get("version") ?? "";
   const [emailing, setEmailing] = useState<Audience | null>(null);
+  const [notifying, setNotifying] = useState<Audience | null>(null);
   const versions = useQuery({ queryKey: ["app-versions"], queryFn: () => api<AppVersions>("/admin/app-versions"), staleTime: 60_000 });
   const latest = versions.data?.latest ?? null;
   const sort = params.get("sort") ?? "last_active";
@@ -97,6 +99,11 @@ function Users() {
     if (!data) return;
     const label = version ? `everyone on ${versionLabel}` : `these ${fmt.num(data.total)} people`;
     setEmailing({ label, filter: currentFilter() });
+  };
+  const notifyAll = () => {
+    if (!data) return;
+    const label = !filtered ? `everyone (${fmt.num(data.total)})` : version ? `everyone on ${versionLabel}` : `these ${fmt.num(data.total)} people`;
+    setNotifying({ label, filter: currentFilter() });
   };
   const subtitle = data
     ? [`${fmt.num(data.total)} ${data.total === 1 ? "person" : "people"}`, seg?.label ?? (data.from ? "Joined" : null), rangeText].filter(Boolean).join(" · ")
@@ -174,6 +181,9 @@ function Users() {
             <button type="button" onClick={copyEmails} className="rounded-full bg-card px-4 py-2 text-[13px] text-muted hover:text-ink">
               Copy {data.items.length} emails
             </button>
+            <button type="button" onClick={notifyAll} className="rounded-full bg-card px-4 py-2 text-[13px] font-medium hover:text-ink">
+              Notify all {fmt.num(data.total)}
+            </button>
             {filtered ? (
               <button type="button" onClick={emailAll} className="rounded-full bg-ink px-4 py-2 text-[13px] font-medium text-white">
                 Email all {fmt.num(data.total)}
@@ -226,8 +236,12 @@ function Users() {
                     <td className="px-5 py-3.5 text-muted">{fmt.ago(u.last_active_at)}</td>
                     <td className="px-5 py-3.5 text-muted">{fmt.date(u.created_at)}</td>
                     <td className="px-5 py-3.5 text-right">
-                      <button type="button" onClick={() => setEmailing({ label: u.name || u.email, userIds: [u.id] })}
-                        className="rounded-full bg-surface px-3.5 py-1.5 text-[12px] font-medium text-muted hover:text-ink">Email</button>
+                      <div className="flex justify-end gap-1.5">
+                        <button type="button" onClick={() => setNotifying({ label: u.name || u.email, userIds: [u.id] })}
+                          className="rounded-full bg-surface px-3.5 py-1.5 text-[12px] font-medium text-muted hover:text-ink">Notify</button>
+                        <button type="button" onClick={() => setEmailing({ label: u.name || u.email, userIds: [u.id] })}
+                          className="rounded-full bg-surface px-3.5 py-1.5 text-[12px] font-medium text-muted hover:text-ink">Email</button>
+                      </div>
                     </td>
                   </tr>
                 ))}
@@ -243,6 +257,7 @@ function Users() {
           ) : null}
         </Card>
       ) : null}
+      {notifying ? <NotificationComposer audience={notifying} onClose={() => setNotifying(null)} /> : null}
       {emailing ? <EmailComposer audience={emailing} initialKind={version || emailing.userIds ? "app_update" : "custom"} onClose={() => setEmailing(null)} /> : null}
     </>
   );

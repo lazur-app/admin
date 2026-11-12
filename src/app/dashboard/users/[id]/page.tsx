@@ -7,6 +7,7 @@ import type { UserRow } from "@/lib/types";
 import { Card, CardTitle, Delta, Empty, ErrorBox, Loading, PageTitle, Pill, RangePicker, Stat, planLabel, planTone } from "@/components/ui";
 import { Adoption, BarList, HealthParts, Heatmap, duration } from "@/components/userCharts";
 import { EmailComposer, type Audience } from "@/components/EmailComposer";
+import { NotificationComposer } from "@/components/NotificationComposer";
 import { UserTrends, type DayPoint } from "@/components/userTrends";
 import { UserCosts } from "@/components/UserCosts";
 
@@ -54,6 +55,11 @@ export default function UserPage({ params }: { params: Promise<{ id: string }> }
   const [notice, setNotice] = useState<string | null>(null);
   const [days, setDays] = useState(30);
   const [emailing, setEmailing] = useState<Audience | null>(null);
+  const [notifying, setNotifying] = useState<Audience | null>(null);
+  const notifications = useQuery({
+    queryKey: ["user-notifications", id],
+    queryFn: () => api<{ items: { id: string; title: string; body: string; sent_by: string; at: string; delivered_at: string | null }[] }>(`/admin/users/${id}/notifications`),
+  });
   const action = useMutation({
     mutationFn: (body: Record<string, unknown>) => api(`/admin/users/${id}/plan`, { method: "POST", body: JSON.stringify(body) }),
     onSuccess: () => { setNotice("Saved."); qc.invalidateQueries({ queryKey: ["user", id] }); },
@@ -72,6 +78,8 @@ export default function UserPage({ params }: { params: Promise<{ id: string }> }
         actions={
           <div className="flex items-center gap-2">
             <Pill tone={planTone(u.plan)}>{planLabel(u.plan)}</Pill>
+            <button type="button" onClick={() => setNotifying({ label: u.name || u.email, userIds: [u.id] })}
+              className="rounded-full bg-card px-4 py-2 text-[13px] font-medium">Notify</button>
             <button type="button" onClick={() => setEmailing({ label: u.name || u.email, userIds: [u.id] })}
               className="rounded-full bg-ink px-4 py-2 text-[13px] font-medium text-white">Email</button>
           </div>
@@ -167,7 +175,23 @@ export default function UserPage({ params }: { params: Promise<{ id: string }> }
             </div>
           ) : <Empty>No emails sent to this person yet.</Empty>}
         </Card>
+
+        <Card>
+          <CardTitle aside={<span className="text-[13px] text-muted">Mac notifications sent from the admin, newest first</span>}>Notifications</CardTitle>
+          {notifications.data?.items.length ? (
+            <div className="divide-y divide-line text-[14px]">
+              {notifications.data.items.map((n) => (
+                <div key={n.id} className="flex flex-wrap items-center gap-3 py-2.5">
+                  <Pill tone={n.delivered_at ? "lime" : "gray"}>{n.delivered_at ? "shown" : "waiting"}</Pill>
+                  <span className="min-w-0 flex-1 truncate" title={n.body}><span className="font-medium">{n.title}</span> <span className="text-muted">{n.body}</span></span>
+                  <span className="text-[12px] text-faint">{n.sent_by} · {fmt.ago(n.at)}{n.delivered_at ? ` · shown ${fmt.ago(n.delivered_at)}` : ""}</span>
+                </div>
+              ))}
+            </div>
+          ) : <Empty>{notifications.error ? "Couldn't load notifications." : "No notifications sent to this person yet."}</Empty>}
+        </Card>
       </div>
+      {notifying ? <NotificationComposer audience={notifying} onClose={() => setNotifying(null)} /> : null}
       {emailing ? <EmailComposer audience={emailing} onClose={() => setEmailing(null)} /> : null}
     </>
   );
